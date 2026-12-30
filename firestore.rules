@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['id', 'name', 'email', 'created_at'])
+        && data.keys().hasOnly(['id', 'name', 'email', 'created_at'])
+        && isValidId(data.id)
+        && data.id == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && isValidEmail(data.email)
+        && data.created_at is timestamp;
+    }
+
+    function isValidCharacter(data, userId, characterId) {
+      return data.keys().hasAll(['id', 'owner_id', 'name', 'description', 'created_at', 'updated_at'])
+        && data.keys().hasOnly(['id', 'owner_id', 'name', 'description', 'created_at', 'updated_at'])
+        && isValidId(data.id)
+        && data.id == characterId
+        && isValidId(data.owner_id)
+        && data.owner_id == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.description is string
+        && data.description.size() >= 0
+        && data.description.size() <= 400
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function isValidActivity(data, userId, activityId) {
+      return data.keys().hasAll([
+          'id',
+          'owner_id',
+          'character_id',
+          'title',
+          'description',
+          'activity_date',
+          'created_at',
+          'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'owner_id',
+          'character_id',
+          'title',
+          'description',
+          'activity_date',
+          'created_at',
+          'updated_at'
+        ])
+        && isValidId(data.id)
+        && data.id == activityId
+        && isValidId(data.owner_id)
+        && data.owner_id == userId
+        && isValidId(data.character_id)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.description is string
+        && data.description.size() >= 0
+        && data.description.size() <= 2000
+        && data.activity_date is timestamp
+        && data.created_at is timestamp
+        && data.updated_at is timestamp;
+    }
+
+    function characterExistsForUser(userId, characterId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/characters/$(characterId));
+    }
+
+    // --- /users/{userId} (PII Isolated, Owner Only) ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().created_at == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().created_at == existing().created_at
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name']);
+      allow delete: if false;
+
+      // --- /users/{userId}/characters/{characterId} ---
+
+      match /characters/{characterId} {
+        allow get: if isValidId(userId)
+          && isValidId(characterId)
+          && isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(characterId)
+          && isValidCharacter(incoming(), userId, characterId)
+          && incoming().created_at == request.time
+          && incoming().updated_at == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(characterId)
+          && isValidCharacter(incoming(), userId, characterId)
+          && incoming().id == existing().id
+          && incoming().owner_id == existing().owner_id
+          && incoming().created_at == existing().created_at
+          && incoming().updated_at == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updated_at']);
+        allow delete: if isValidId(userId)
+          && isValidId(characterId)
+          && isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+      }
+
+      // --- /users/{userId}/activities/{activityId} ---
+
+      match /activities/{activityId} {
+        allow get: if isValidId(userId)
+          && isValidId(activityId)
+          && isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+        allow list: if isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(activityId)
+          && isValidActivity(incoming(), userId, activityId)
+          && incoming().created_at == request.time
+          && incoming().updated_at == request.time
+          && characterExistsForUser(userId, incoming().character_id);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(activityId)
+          && isValidActivity(incoming(), userId, activityId)
+          && incoming().id == existing().id
+          && incoming().owner_id == existing().owner_id
+          && incoming().created_at == existing().created_at
+          && incoming().updated_at == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'character_id',
+            'title',
+            'description',
+            'activity_date',
+            'updated_at'
+          ])
+          && (
+            incoming().character_id == existing().character_id
+            || characterExistsForUser(userId, incoming().character_id)
+          );
+        allow delete: if isValidId(userId)
+          && isValidId(activityId)
+          && isVerifiedOwner(userId)
+          && existing().owner_id == request.auth.uid;
+      }
+    }
+  }
+}

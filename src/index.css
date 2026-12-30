@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: #F7F8F7;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F0F2F1;
+  --color-border-hairline: #E2E6E4;
+  --color-border-strong: #C9D0CE;
+
+  --color-ink: #141918;
+  --color-ink-secondary: #4B5452;
+  --color-ink-muted: #66706E;
+
+  --color-genome: #0F5C5C;
+  --color-genome-hover: #0B4747;
+  --color-genome-tint: #EBF3F2;
+
+  --color-danger: #B42318;
+  --color-danger-hover: #912018;
+  --color-danger-tint: #FEF3F2;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  button, a, select, input, textarea {
+    outline-color: var(--color-genome);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes modalFadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .animate-view-enter {
+    animation: fadeInUp 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-modal-enter {
+    animation: modalFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}

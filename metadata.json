@@ -1,0 +1,6 @@
+{
+  "name": "GENOME",
+  "description": "One identity. Multiple characters. Every action recorded. A minimalist personal character activity journal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
